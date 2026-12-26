@@ -116,6 +116,9 @@ export class RacingViewportController {
 
   private worldGroup: THREE.Group | null = null;
   private itemBoxMeshes: THREE.Mesh[] = [];
+  private movingTrain: THREE.Object3D | null = null;
+  private sirenPairs: Array<{ red: THREE.MeshStandardMaterial; blue: THREE.MeshStandardMaterial }> = [];
+  private playerNitroLight: THREE.PointLight | null = null;
   private kartRigs = new Map<string, KartRig>();
   private trafficRigs = new Map<string, THREE.Group>();
   private projectileMeshes = new Map<string, THREE.Mesh>();
@@ -253,6 +256,10 @@ export class RacingViewportController {
 
     this.hemiLight = new THREE.HemisphereLight(0x9bd7ff, 0x2c3547, 1.05);
     this.scene.add(this.hemiLight);
+
+    // Dynamic player Nitro / Headlight asphalt glow light (single lightweight PointLight)
+    this.playerNitroLight = new THREE.PointLight(0xf97316, 0, 22, 1.6);
+    this.scene.add(this.playerNitroLight);
 
     // Pooled InstancedMesh Particles (sparks, drift flames, takedown shards)
     const pGeo = new THREE.BoxGeometry(0.24, 0.24, 0.65);
@@ -402,38 +409,40 @@ export class RacingViewportController {
     const built = buildTrackWorld(this.sim.track, textures);
     this.worldGroup = built.worldGroup;
     this.itemBoxMeshes = built.itemBoxMeshes;
+    this.movingTrain = built.movingTrain;
+    this.sirenPairs = [...built.sirenPairs];
     this.scene.add(this.worldGroup);
 
     this.scene.background = new THREE.Color(built.skyColor);
     this.scene.fog = new THREE.FogExp2(
       built.fogColor,
       this.trackId === 'volcanic-overpass'
-        ? 0.0021
+        ? 0.00185
         : this.trackId === 'calzada-olimpica'
-          ? 0.00125
-          : 0.0015,
+          ? 0.00115
+          : 0.00135,
     );
 
     // Gritty Guadalajara lighting moods: Night Rain (Minerva), Golden Sunset (Calzada), Industrial Haze (Puente Grande)
     if (this.trackId === 'volcanic-overpass') {
       this.dirLight.color.setHex(0x93c5fd);
-      this.dirLight.intensity = 1.45;
+      this.dirLight.intensity = 1.6;
       this.hemiLight.color.setHex(0x38bdf8);
-      this.hemiLight.groundColor.setHex(0x1f140e);
-      this.hemiLight.intensity = 0.95;
+      this.hemiLight.groundColor.setHex(0x281812);
+      this.hemiLight.intensity = 1.05;
     } else if (this.trackId === 'calzada-olimpica') {
       this.dirLight.color.setHex(0xffb370);
-      this.dirLight.intensity = 2.55;
+      this.dirLight.intensity = 2.6;
       this.dirLight.position.set(140, 88, -160);
       this.hemiLight.color.setHex(0xfdba74);
       this.hemiLight.groundColor.setHex(0x3b2f2a);
-      this.hemiLight.intensity = 1.15;
+      this.hemiLight.intensity = 1.18;
     } else {
       this.dirLight.color.setHex(0xffe4bd);
-      this.dirLight.intensity = 2.4;
+      this.dirLight.intensity = 2.45;
       this.hemiLight.color.setHex(0xd6bfa3);
       this.hemiLight.groundColor.setHex(0x3b3834);
-      this.hemiLight.intensity = 1.1;
+      this.hemiLight.intensity = 1.12;
     }
 
     for (const kart of this.sim.karts) {
@@ -451,6 +460,16 @@ export class RacingViewportController {
       const tRig = createTrafficRig(tv.kind, tv.color, this.contactShadowMap);
       this.scene.add(tRig);
       this.trafficRigs.set(tv.id, tRig);
+      if (tv.kind === 'patrol') {
+        const redMesh = tRig.getObjectByName('siren_red') as THREE.Mesh | undefined;
+        const blueMesh = tRig.getObjectByName('siren_blue') as THREE.Mesh | undefined;
+        if (redMesh && blueMesh) {
+          this.sirenPairs.push({
+            red: redMesh.material as THREE.MeshStandardMaterial,
+            blue: blueMesh.material as THREE.MeshStandardMaterial,
+          });
+        }
+      }
     }
 
     this.syncMeshesToSim(0);
@@ -952,6 +971,38 @@ export class RacingViewportController {
   private syncMeshesToSim(dt: number): void {
     // Rotate, bob, & iridescently shimmer Mario Kart Rainbow Crystal Item Boxes
     const t = this.sim.raceTime;
+
+    // Animate Guadalajara Mi Tren Línea 3 smoothly gliding across the elevated viaduct
+    if (this.movingTrain) {
+      this.movingTrain.position.z = Math.sin(t * 0.28) * 46;
+    }
+
+    // Flash red/blue Guadalajara Police Patrol & Puente Grande Watchtower Sirens
+    if (this.sirenPairs.length > 0) {
+      const flash = Math.floor(t * 9.0) % 2 === 0;
+      for (let i = 0; i < this.sirenPairs.length; i++) {
+        const alt = i % 2 === 0 ? flash : !flash;
+        this.sirenPairs[i].red.emissiveIntensity = alt ? 4.2 : 0.25;
+        this.sirenPairs[i].blue.emissiveIntensity = alt ? 0.25 : 4.2;
+      }
+    }
+
+    // Dynamic Nitro / Headlight asphalt glow tracking player kart
+    if (this.playerNitroLight && this.sim.karts[0]) {
+      const p = this.sim.karts[0];
+      const isNight = this.trackId === 'volcanic-overpass';
+      const boosting = p.isBoosting || p.miniTurboTimer > 0 || p.overdriveTimer > 0;
+      this.playerNitroLight.position.set(p.worldPos.x, p.worldPos.y + 1.4, p.worldPos.z);
+      if (boosting) {
+        this.playerNitroLight.color.setHex(p.overdriveTimer > 0 ? 0xfacc15 : 0x38bdf8);
+        this.playerNitroLight.intensity = 5.5;
+      } else if (isNight) {
+        this.playerNitroLight.color.setHex(0xfef3c7);
+        this.playerNitroLight.intensity = 2.4;
+      } else {
+        this.playerNitroLight.intensity = 0;
+      }
+    }
     for (let i = 0; i < this.sim.itemBoxes.length; i++) {
       const box = this.sim.itemBoxes[i];
       const mesh = this.itemBoxMeshes[i];

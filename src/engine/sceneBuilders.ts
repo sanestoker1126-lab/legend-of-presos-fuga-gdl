@@ -378,6 +378,22 @@ export function createKartRig(
     bodyGroup.add(tooth);
   }
 
+  // Forward glowing asphalt headlight beams (reads strongly on night & sunset Guadalajara streets)
+  const beamGeo = new THREE.PlaneGeometry(1.35, 8.5);
+  beamGeo.rotateX(-Math.PI * 0.5);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xfef3c7,
+    transparent: true,
+    opacity: 0.11,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  for (const side of [-0.62, 0.62]) {
+    const beam = new THREE.Mesh(beamGeo, beamMat);
+    beam.position.set(side, 0.08, 6.0);
+    bodyGroup.add(beam);
+  }
+
   // 3B. Articulated 3D Legend of Presos Pilot Seated Inside Open Cockpit
   const pilotSpec = getPilotSpec(kartId);
   const pilotRig = buildPilot3DRig(pilotSpec);
@@ -545,20 +561,21 @@ export function createKartRig(
  * Near Misses, Traffic Checks, and Oncoming risks.
  */
 export function createTrafficRig(
-  kind: 'taxi' | 'sedan' | 'van' | 'bus',
+  kind: 'taxi' | 'sedan' | 'van' | 'bus' | 'patrol',
   color: number,
   contactShadowMap: THREE.CanvasTexture,
 ): THREE.Group {
   const root = new THREE.Group();
 
+  const isPatrol = kind === 'patrol';
   const bodyMat = new THREE.MeshPhysicalMaterial({
-    color,
+    color: isPatrol ? 0x0f172a : color,
     roughness: kind === 'bus' ? 0.52 : 0.34,
-    metalness: 0.24,
-    clearcoat: kind === 'bus' ? 0.25 : 0.65,
+    metalness: isPatrol ? 0.42 : 0.24,
+    clearcoat: kind === 'bus' ? 0.25 : 0.68,
   });
   const cabinMat = new THREE.MeshStandardMaterial({
-    color: kind === 'taxi' || kind === 'bus' ? 0xf1f5f9 : color,
+    color: kind === 'taxi' || kind === 'bus' || isPatrol ? 0xf8fafc : color,
     roughness: 0.42,
     metalness: 0.18,
   });
@@ -574,21 +591,21 @@ export function createTrafficRig(
   const headMat = new THREE.MeshStandardMaterial({
     color: 0xfffbeb,
     emissive: 0xfef08a,
-    emissiveIntensity: 2.6,
+    emissiveIntensity: 2.8,
     roughness: 0.15,
   });
   const tailMat = new THREE.MeshStandardMaterial({
     color: 0xff2233,
     emissive: 0xff1e2d,
-    emissiveIntensity: 2.2,
+    emissiveIntensity: 2.3,
     roughness: 0.18,
   });
 
   const isBus = kind === 'bus';
   const isVan = kind === 'van';
-  const length = isBus ? 7.6 : isVan ? 4.4 : 3.95;
-  const width = isBus ? 2.38 : isVan ? 1.92 : 1.78;
-  const lowerH = isBus ? 1.45 : isVan ? 1.15 : 0.68;
+  const length = isBus ? 7.6 : isVan ? 4.4 : isPatrol ? 4.3 : 3.95;
+  const width = isBus ? 2.38 : isVan ? 1.92 : isPatrol ? 1.88 : 1.78;
+  const lowerH = isBus ? 1.45 : isVan ? 1.15 : 0.72;
 
   // Lower chassis body
   const lower = new THREE.Mesh(new THREE.BoxGeometry(width, lowerH, length), bodyMat);
@@ -596,10 +613,10 @@ export function createTrafficRig(
   root.add(lower);
 
   // Upper cabin
-  const cabinH = isBus ? 1.35 : isVan ? 0.68 : 0.58;
-  const cabinL = isBus ? 7.35 : isVan ? 3.55 : 2.05;
+  const cabinH = isBus ? 1.35 : isVan ? 0.68 : 0.6;
+  const cabinL = isBus ? 7.35 : isVan ? 3.55 : 2.15;
   const cabin = new THREE.Mesh(new THREE.BoxGeometry(width * (isBus ? 0.98 : 0.88), cabinH, cabinL), cabinMat);
-  cabin.position.set(0, 0.35 + lowerH + cabinH * 0.45, isBus ? 0 : isVan ? -0.18 : -0.15);
+  cabin.position.set(0, 0.35 + lowerH + cabinH * 0.45, isBus ? 0 : isVan ? -0.18 : -0.14);
   root.add(cabin);
 
   // Tinted wrap-around windshield / passenger window band
@@ -607,8 +624,50 @@ export function createTrafficRig(
     new THREE.BoxGeometry(width * (isBus ? 1.0 : 0.91), cabinH * 0.66, cabinL * (isBus ? 0.94 : 0.88)),
     glassMat,
   );
-  glass.position.set(0, 0.35 + lowerH + cabinH * 0.48, isBus ? 0.04 : -0.12);
+  glass.position.set(0, 0.35 + lowerH + cabinH * 0.48, isBus ? 0.04 : -0.11);
   root.add(glass);
+
+  // Guadalajara Police Patrol Cruiser ("POLICÍA DE GUADALAJARA") dual red/blue strobe lightbar + bullbar
+  if (isPatrol) {
+    const barBase = new THREE.Mesh(
+      new THREE.BoxGeometry(1.26, 0.14, 0.28),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6 }),
+    );
+    barBase.position.set(0, 0.35 + lowerH + cabinH + 0.04, 0.05);
+    root.add(barBase);
+
+    const redLamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.16, 0.26),
+      new THREE.MeshStandardMaterial({
+        color: 0xff2233,
+        emissive: 0xef4444,
+        emissiveIntensity: 3.4,
+      }),
+    );
+    redLamp.position.set(-0.34, 0.35 + lowerH + cabinH + 0.09, 0.05);
+    redLamp.name = 'siren_red';
+    root.add(redLamp);
+
+    const blueLamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.16, 0.26),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x2563eb,
+        emissiveIntensity: 3.4,
+      }),
+    );
+    blueLamp.position.set(0.34, 0.35 + lowerH + cabinH + 0.09, 0.05);
+    blueLamp.name = 'siren_blue';
+    root.add(blueLamp);
+
+    // Police white/gold side door stripes
+    const doorStripe = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.04, 0.24, 1.55),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }),
+    );
+    doorStripe.position.set(0, 0.68, -0.05);
+    root.add(doorStripe);
+  }
 
   // Guadalajara Urban Bus illuminated LED route marquee ("RUTA 380 / 622")
   if (isBus) {
@@ -638,7 +697,7 @@ export function createTrafficRig(
     root.add(sign);
   }
 
-  // Bright front headlights (+Z) & red taillights (-Z) for instant oncoming readability
+  // Bright front headlights (+Z) & red taillights (-Z) + forward road beam for oncoming visibility
   for (const side of [-1, 1]) {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.2, 0.12), headMat);
     hl.position.set(side * (width * 0.34), 0.72, length * 0.5 + 0.02);
@@ -648,6 +707,20 @@ export function createTrafficRig(
     tl.position.set(side * (width * 0.34), 0.74, -length * 0.5 - 0.02);
     root.add(tl);
   }
+
+  const headBeam = new THREE.Mesh(
+    new THREE.PlaneGeometry(width * 1.15, 7.2),
+    new THREE.MeshBasicMaterial({
+      color: isPatrol ? 0x93c5fd : 0xfef3c7,
+      transparent: true,
+      opacity: 0.1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  headBeam.rotation.x = -Math.PI * 0.5;
+  headBeam.position.set(0, 0.08, length * 0.5 + 3.5);
+  root.add(headBeam);
 
   // 4 wheels
   const wheelR = isBus ? 0.46 : 0.36;
@@ -691,64 +764,33 @@ export function buildTrackWorld(
 ): {
   worldGroup: THREE.Group;
   itemBoxMeshes: THREE.Mesh[];
+  movingTrain: THREE.Object3D | null;
+  sirenPairs: Array<{ red: THREE.MeshStandardMaterial; blue: THREE.MeshStandardMaterial }>;
   skyColor: number;
   fogColor: number;
 } {
   const isVolcanic = track.id === 'volcanic-overpass';
   const isGuadalajara = track.id === 'calzada-olimpica';
+  const isNight = isVolcanic;
   const worldGroup = new THREE.Group();
+  const sirenPairs: Array<{ red: THREE.MeshStandardMaterial; blue: THREE.MeshStandardMaterial }> = [];
+  let movingTrain: THREE.Object3D | null = null;
 
   const samples = track.samples;
   const n = samples.length;
   const halfW = track.roadWidth * 0.5;
 
-  // 0. Atmospheric Gradient Sky Dome (Golden-Hour Guadalajara / Coastal / Volcanic Twilight)
-  const skyCanvas = document.createElement('canvas');
-  skyCanvas.width = 32;
-  skyCanvas.height = 256;
-  const sCtx = skyCanvas.getContext('2d')!;
-  const skyGrad = sCtx.createLinearGradient(0, 0, 0, 256);
-  if (isVolcanic) {
-    skyGrad.addColorStop(0.0, '#090918');
-    skyGrad.addColorStop(0.45, '#1d1638');
-    skyGrad.addColorStop(0.68, '#582538');
-    skyGrad.addColorStop(0.84, '#b45309');
-    skyGrad.addColorStop(1.0, '#1e1624');
-  } else if (isGuadalajara) {
-    // Iconic warm late-afternoon Jalisco sky: deep cobalt zenith -> bright sky blue -> golden horizon haze
-    skyGrad.addColorStop(0.0, '#1e5ba8');
-    skyGrad.addColorStop(0.32, '#3b8ad9');
-    skyGrad.addColorStop(0.54, '#88c5f2');
-    skyGrad.addColorStop(0.66, '#f6d8b4');
-    skyGrad.addColorStop(0.76, '#f7c58a');
-    skyGrad.addColorStop(1.0, '#78917d');
-  } else {
-    skyGrad.addColorStop(0.0, '#1658a6');
-    skyGrad.addColorStop(0.42, '#4ba3e8');
-    skyGrad.addColorStop(0.68, '#bce3fa');
-    skyGrad.addColorStop(0.82, '#fde6be');
-    skyGrad.addColorStop(1.0, '#0b6380');
-  }
-  sCtx.fillStyle = skyGrad;
-  sCtx.fillRect(0, 0, 32, 256);
-  const skyTex = new THREE.CanvasTexture(skyCanvas);
-  skyTex.colorSpace = THREE.SRGBColorSpace;
+  // 0. Atmospheric Gradient Guadalajara SkyDome (Sunset / Industrial Haze / Nocturnal City Glow + Stars)
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(980, 24, 18),
-    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false }),
+    new THREE.SphereGeometry(980, 32, 20),
+    new THREE.MeshBasicMaterial({
+      map: textures.skyDomeMap,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    }),
   );
   worldGroup.add(skyDome);
-
-  // Warm sun disc low in the Jalisco / Coastal sky
-  if (!isVolcanic) {
-    const sunOrb = new THREE.Mesh(
-      new THREE.CircleGeometry(36, 20),
-      new THREE.MeshBasicMaterial({ color: 0xfff5d6, fog: false }),
-    );
-    sunOrb.position.set(220, 210, -760);
-    sunOrb.lookAt(0, 0, 0);
-    worldGroup.add(sunOrb);
-  }
 
   // 1. Continuous Ribbon Road Geometry (locked 100% to smp.bankedRight & smp.bankedUp!)
   const roadVerts: number[] = [];
@@ -792,9 +834,10 @@ export function buildTrackWorld(
     color: 0xffffff,
     map: textures.roadAlbedo,
     bumpMap: textures.roadBump,
-    bumpScale: 0.09,
-    roughness: 0.78,
-    metalness: 0.08,
+    bumpScale: 0.11,
+    roughnessMap: textures.roadRoughness,
+    roughness: isNight ? 0.54 : 0.85,
+    metalness: isNight ? 0.28 : 0.08,
     side: THREE.DoubleSide,
   });
 
@@ -807,7 +850,7 @@ export function buildTrackWorld(
   const deckIndices: number[] = [];
   for (let i = 0; i <= n; i++) {
     const smp = samples[i % n];
-    const hw = halfW + (isGuadalajara ? 3.5 : 0.55);
+    const hw = halfW + 3.5;
     const ux = smp.bankedUp.x * 0.55;
     const uy = smp.bankedUp.y * 0.55;
     const uz = smp.bankedUp.z * 0.55;
@@ -835,7 +878,7 @@ export function buildTrackWorld(
     new THREE.Mesh(
       deckGeo,
       new THREE.MeshStandardMaterial({
-        color: isVolcanic ? 0x1f2433 : isGuadalajara ? 0x8b95a5 : 0x64748b,
+        color: isNight ? 0x1e2433 : 0x7b8391,
         roughness: 0.88,
         metalness: 0.08,
         side: THREE.DoubleSide,
@@ -843,8 +886,8 @@ export function buildTrackWorld(
     ),
   );
 
-  // Calzada Olímpica concrete banquetas (sidewalks) locked flush to banked edges!
-  if (isGuadalajara) {
+  // Authentic Guadalajara concrete banquetas (sidewalks) on ALL 3 city boulevards!
+  {
     const buildSidewalk = (side: -1 | 1) => {
       const swVerts: number[] = [];
       const swIndices: number[] = [];
@@ -1286,19 +1329,28 @@ export function buildTrackWorld(
       viaduct.add(col);
     }
 
-    // Sleek Guadalajara Línea 3 light-rail train silhouette atop the viaduct!
+    // Sleek Guadalajara Línea 3 light-rail train gliding smoothly atop the viaduct!
+    const trainGroup = new THREE.Group();
     const trainBody = new THREE.Mesh(
-      new THREE.BoxGeometry(3.4, 3.4, 36),
+      new THREE.BoxGeometry(3.4, 3.4, 38),
       new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.2, clearcoat: 0.8 }),
     );
-    trainBody.position.set(-2.2, 16.4, -6);
-    viaduct.add(trainBody);
+    trainGroup.add(trainBody);
     const trainStripe = new THREE.Mesh(
-      new THREE.BoxGeometry(3.52, 0.95, 36.1),
-      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3 }),
+      new THREE.BoxGeometry(3.52, 0.95, 38.1),
+      new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.45, roughness: 0.3 }),
     );
-    trainStripe.position.set(-2.2, 15.6, -6);
-    viaduct.add(trainStripe);
+    trainStripe.position.y = -0.8;
+    trainGroup.add(trainStripe);
+    const trainWindows = new THREE.Mesh(
+      new THREE.BoxGeometry(3.48, 1.05, 34),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.8 }),
+    );
+    trainWindows.position.y = 0.4;
+    trainGroup.add(trainWindows);
+    trainGroup.position.set(-2.2, 16.4, -6);
+    viaduct.add(trainGroup);
+    movingTrain = trainGroup;
     worldGroup.add(viaduct);
 
     // 5. ALUMBRADO PÚBLICO TAPATÍO (Boulevard Streetlamps along sidewalks via InstancedMesh)
@@ -1327,7 +1379,7 @@ export function buildTrackWorld(
       new THREE.MeshStandardMaterial({
         color: 0xfffbeb,
         emissive: 0xfde68a,
-        emissiveIntensity: 1.1,
+        emissiveIntensity: 1.35,
         roughness: 0.2,
       }),
       lampSpots.length,
@@ -1362,7 +1414,7 @@ export function buildTrackWorld(
         z: pz,
         s: 0.85 + ((i * 17) % 32) / 100,
         ry: i * 1.3,
-        isJacaranda: i % 3 === 0, // ~33% blooming Guadalajara purple jacarandas!
+        isJacaranda: i % 3 === 0,
         shade: 0.88 + ((i * 9) % 24) / 100,
       });
     }
@@ -1417,7 +1469,7 @@ export function buildTrackWorld(
 
     // 7. Distant Cerro del Cuatro / Barranca silhouette hills framing the Guadalajara horizon
     const hillGeo = new THREE.ConeGeometry(95, 42, 7);
-    const hillMat = new THREE.MeshStandardMaterial({ color: 0x6b8473, roughness: 0.95 });
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x5c4f49, roughness: 0.95 });
     for (const [hx, hz, s] of [
       [-320, -420, 1.4],
       [90, -490, 1.7],
@@ -1430,276 +1482,624 @@ export function buildTrackWorld(
       hill.scale.set(s * 1.6, s, s * 1.3);
       worldGroup.add(hill);
     }
+  } else {
+    // =========================================================================
+    // PERIFÉRICO SUR · PUENTE GRANDE  &  AV. LÓPEZ MATEOS · LA MINERVA (NOCHE)
+    // =========================================================================
+    const groundPlane = new THREE.Mesh(
+      new THREE.CircleGeometry(980, 48),
+      new THREE.MeshStandardMaterial({
+        color: isNight ? 0x090d16 : 0x3f3c37,
+        roughness: isNight ? 0.42 : 0.92,
+        metalness: isNight ? 0.28 : 0.05,
+      }),
+    );
+    groundPlane.rotation.x = -Math.PI * 0.5;
+    groundPlane.position.y = -10.5;
+    worldGroup.add(groundPlane);
 
-    return {
-      worldGroup,
-      itemBoxMeshes,
-      skyColor: 0xc97b4b,
-      fogColor: 0xbf7d52,
-    };
+    // Authentic Textured Guadalajara Concrete/Stucco Buildings with Lit Windows & Ground-Floor Shops!
+    const blockGeo = new THREE.BoxGeometry(1, 1, 1);
+    const blockMat = new THREE.MeshStandardMaterial({
+      color: isNight ? 0xb8c4d9 : 0xe7e2dc,
+      map: textures.buildingFacadeMap,
+      emissiveMap: textures.buildingEmissiveMap,
+      emissive: 0xffffff,
+      emissiveIntensity: isNight ? 1.35 : 0.25,
+      roughness: isNight ? 0.55 : 0.82,
+      metalness: isNight ? 0.25 : 0.06,
+    });
+
+    const validBuildings: Array<{
+      x: number;
+      y: number;
+      z: number;
+      sx: number;
+      sy: number;
+      sz: number;
+      ry: number;
+      tintHex: number;
+    }> = [];
+    const mexicanTintPalette = isNight
+      ? [0xdbeafe, 0xe2e8f0, 0xfef3c7, 0xcbd5e1, 0xf1f5f9]
+      : [0xe7d8c9, 0xd6cfc7, 0xe8c5a5, 0xcbd5e1, 0xd4a373];
+
+    for (let i = 0; i < 165; i++) {
+      const smp = samples[(i * 2) % n];
+      const side = i % 2 === 0 ? 1 : -1;
+      const dist = halfW + 19 + ((i * 27) % 52);
+      const px = smp.pos.x + smp.right.x * side * dist;
+      const pz = smp.pos.z + smp.right.z * side * dist;
+      const scaleW = isNight ? 11 + ((i * 11) % 13) : 12 + ((i * 13) % 15);
+      const scaleH = isNight ? 20 + ((i * 19) % 42) : 11 + ((i * 17) % 19);
+      if (!isClearOfTrack(px, pz, halfW + scaleW * 0.72 + 5.5)) continue;
+      validBuildings.push({
+        x: px,
+        y: -10.5 + scaleH * 0.5,
+        z: pz,
+        sx: scaleW,
+        sy: scaleH,
+        sz: scaleW * 0.86,
+        ry: Math.atan2(smp.tangent.x, smp.tangent.z),
+        tintHex: mexicanTintPalette[i % mexicanTintPalette.length],
+      });
+    }
+
+    if (validBuildings.length > 0) {
+      const bInst = new THREE.InstancedMesh(blockGeo, blockMat, validBuildings.length);
+      // Iconic black Mexican rooftop water tanks (tinacos Rotoplas) on rooftops!
+      const tinacoInst = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.85, 0.95, 1.5, 8),
+        new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.7 }),
+        validBuildings.length,
+      );
+      validBuildings.forEach((b, idx) => {
+        dummy.position.set(b.x, b.y, b.z);
+        dummy.rotation.set(0, b.ry, 0);
+        dummy.scale.set(b.sx, b.sy, b.sz);
+        dummy.updateMatrix();
+        bInst.setMatrixAt(idx, dummy.matrix);
+        tint.setHex(b.tintHex);
+        bInst.setColorAt(idx, tint);
+
+        dummy.position.set(b.x + 1.8, b.y + b.sy * 0.5 + 0.75, b.z - 1.2);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        tinacoInst.setMatrixAt(idx, dummy.matrix);
+      });
+      bInst.computeBoundingSphere();
+      tinacoInst.computeBoundingSphere();
+      worldGroup.add(bInst, tinacoInst);
+    }
+
+    // Urban Jacarandas & Boulevard Trees lining Periférico & López Mateos
+    const cityTrees: Array<{ x: number; y: number; z: number; s: number; jacaranda: boolean }> = [];
+    for (let i = 0; i < 85; i++) {
+      const smp = samples[(i * 4) % n];
+      const side = i % 2 === 0 ? -1 : 1;
+      const dist = halfW + 5.6;
+      const px = smp.pos.x + smp.right.x * side * dist;
+      const pz = smp.pos.z + smp.right.z * side * dist;
+      if (!isClearOfTrack(px, pz, halfW + 4.2)) continue;
+      cityTrees.push({
+        x: px,
+        y: smp.pos.y - 0.3,
+        z: pz,
+        s: 0.82 + ((i * 13) % 24) / 100,
+        jacaranda: i % 3 === 0,
+      });
+    }
+    if (cityTrees.length > 0) {
+      const tTrunk = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.24, 0.38, 4.4, 6),
+        new THREE.MeshStandardMaterial({ color: 0x4b3621, roughness: 0.9 }),
+        cityTrees.length,
+      );
+      const tCrown = new THREE.InstancedMesh(
+        new THREE.DodecahedronGeometry(2.6, 1),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }),
+        cityTrees.length,
+      );
+      cityTrees.forEach((tr, idx) => {
+        dummy.position.set(tr.x, tr.y + 2.1 * tr.s, tr.z);
+        dummy.rotation.set(0, idx, 0);
+        dummy.scale.set(tr.s, tr.s, tr.s);
+        dummy.updateMatrix();
+        tTrunk.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(tr.x, tr.y + 5.1 * tr.s, tr.z);
+        dummy.scale.set(tr.s * 1.1, tr.s * 0.85, tr.s * 1.1);
+        dummy.updateMatrix();
+        tCrown.setMatrixAt(idx, dummy.matrix);
+
+        tint.setHex(tr.jacaranda ? (isNight ? 0x5b21b6 : 0x8b5cf6) : isNight ? 0x14532d : 0x15803d);
+        tCrown.setColorAt(idx, tint);
+      });
+      tTrunk.computeBoundingSphere();
+      tCrown.computeBoundingSphere();
+      worldGroup.add(tTrunk, tCrown);
+    }
+
+    if (!isNight) {
+      // PERIFÉRICO SUR · PENAL DE PUENTE GRANDE: Concrete Prison Walls & Watchtowers with Strobe Sirens!
+      const towerConcrete = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.9 });
+      const towerCabMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.72 });
+      const searchlightMat = new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 2.5,
+      });
+
+      for (let i = 0; i < 6; i++) {
+        const smp = samples[(i * 58 + 18) % n];
+        const side = i % 2 === 0 ? -1 : 1;
+        const dist = halfW + 15;
+        const tx = smp.pos.x + smp.right.x * side * dist;
+        const tz = smp.pos.z + smp.right.z * side * dist;
+        if (!isClearOfTrack(tx, tz, halfW + 8)) continue;
+
+        const tower = new THREE.Group();
+        tower.position.set(tx, smp.pos.y - 3, tz);
+
+        const shaft = new THREE.Mesh(new THREE.BoxGeometry(4.2, 23, 4.2), towerConcrete);
+        shaft.position.y = 11.5;
+        tower.add(shaft);
+
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(6.8, 4.5, 6.8), towerCabMat);
+        cab.position.y = 24.5;
+        tower.add(cab);
+
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 2.4, 4), towerConcrete);
+        roof.position.y = 27.9;
+        roof.rotation.y = Math.PI * 0.25;
+        tower.add(roof);
+
+        const redMat = new THREE.MeshStandardMaterial({
+          color: 0xef4444,
+          emissive: 0xef4444,
+          emissiveIntensity: 3.2,
+        });
+        const blueMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x2563eb,
+          emissiveIntensity: 0.4,
+        });
+        sirenPairs.push({ red: redMat, blue: blueMat });
+
+        const sirenR = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 10), redMat);
+        sirenR.position.set(-0.9, 29.2, 0);
+        tower.add(sirenR);
+        const sirenB = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 10), blueMat);
+        sirenB.position.set(0.9, 29.2, 0);
+        tower.add(sirenB);
+
+        const spotlight = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.0, 1.5), searchlightMat);
+        spotlight.position.set(-side * 3.5, 24.0, 0);
+        tower.add(spotlight);
+
+        // Concrete prison perimeter wall flanking watchtower
+        const pWall = new THREE.Mesh(new THREE.BoxGeometry(1.2, 7.5, 28), towerConcrete);
+        pWall.position.set(0, 3.75, 0);
+        pWall.rotation.y = Math.atan2(smp.tangent.x, smp.tangent.z);
+        tower.add(pWall);
+
+        worldGroup.add(tower);
+      }
+    } else {
+      // AV. LÓPEZ MATEOS & LA MINERVA · NOCHE CRUDA:
+      // 1. Iconic PUENTE MATUTE REMUS — Massive illuminated twin inclined cable-stayed arches!
+      const archMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.72,
+        roughness: 0.24,
+        metalness: 0.55,
+      });
+      const goldTrimMat = new THREE.MeshStandardMaterial({
+        color: 0xfde047,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 1.4,
+      });
+      const cableMat = new THREE.MeshBasicMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.78,
+      });
+
+      for (const frac of [0.14, 0.54]) {
+        const smp = samples[Math.floor(frac * n) % n];
+        const bridge = new THREE.Group();
+        bridge.position.set(smp.pos.x, smp.pos.y, smp.pos.z);
+        bridge.rotation.y = Math.atan2(smp.tangent.x, smp.tangent.z);
+
+        for (const tilt of [-0.28, 0.28]) {
+          const arch = new THREE.Mesh(
+            new THREE.TorusGeometry(halfW + 5.8, 1.05, 12, 32, Math.PI),
+            archMat,
+          );
+          arch.rotation.x = tilt;
+          arch.position.y = 0.6;
+          bridge.add(arch);
+
+          const ledRib = new THREE.Mesh(
+            new THREE.TorusGeometry(halfW + 4.8, 0.22, 8, 32, Math.PI),
+            goldTrimMat,
+          );
+          ledRib.rotation.x = tilt;
+          ledRib.position.y = 0.6;
+          bridge.add(ledRib);
+        }
+
+        // Dense vertical luminous steel suspension cables
+        for (let c = -5; c <= 5; c++) {
+          const cx = c * 2.4;
+          const h = Math.max(4, Math.sqrt(Math.max(1, (halfW + 5.6) ** 2 - cx * cx)));
+          const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, h, 6), cableMat);
+          cable.position.set(cx, h * 0.5, 0);
+          bridge.add(cable);
+        }
+        worldGroup.add(bridge);
+      }
+
+      // 2. GLORIETA DE LA MINERVA — Illuminated Monument, Turquoise Fountain Jets & Golden Statue!
+      const minervaSmp = samples[Math.floor(0.32 * n) % n];
+      const mx = minervaSmp.pos.x + minervaSmp.right.x * (halfW + 25);
+      const mz = minervaSmp.pos.z + minervaSmp.right.z * (halfW + 25);
+      if (isClearOfTrack(mx, mz, halfW + 14)) {
+        const minerva = new THREE.Group();
+        minerva.position.set(mx, minervaSmp.pos.y - 2, mz);
+        minerva.rotation.y = Math.atan2(minervaSmp.tangent.x, minervaSmp.tangent.z) + Math.PI * 0.5;
+
+        // Concentric illuminated turquoise water fountain pool
+        const poolOuter = new THREE.Mesh(
+          new THREE.CylinderGeometry(16, 17, 2.0, 28),
+          new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 }),
+        );
+        minerva.add(poolOuter);
+        const waterDisc = new THREE.Mesh(
+          new THREE.CylinderGeometry(14.5, 14.5, 2.25, 28),
+          new THREE.MeshStandardMaterial({
+            color: 0x06b6d4,
+            emissive: 0x0284c7,
+            emissiveIntensity: 1.6,
+            roughness: 0.12,
+          }),
+        );
+        minerva.add(waterDisc);
+
+        // Neoclassical semicircular stone inscription arch behind Minerva
+        const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.72 });
+        const archWall = new THREE.Mesh(
+          new THREE.CylinderGeometry(9.5, 9.5, 9.5, 16, 1, true, -Math.PI * 0.35, Math.PI * 0.7),
+          stoneMat,
+        );
+        archWall.material.side = THREE.DoubleSide;
+        archWall.position.set(0, 6.2, -3);
+        minerva.add(archWall);
+
+        // Central stone pedestal + Golden Minerva Statue with Spear & Shield
+        const pedestal = new THREE.Mesh(new THREE.BoxGeometry(5.2, 11.5, 5.2), stoneMat);
+        pedestal.position.y = 6.8;
+        minerva.add(pedestal);
+
+        const bronzeGoldMat = new THREE.MeshStandardMaterial({
+          color: 0xfde047,
+          emissive: 0xd97706,
+          emissiveIntensity: 1.35,
+          metalness: 0.75,
+          roughness: 0.25,
+        });
+        const statueBody = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.65, 9.5, 10), bronzeGoldMat);
+        statueBody.position.set(0, 17.2, 0);
+        minerva.add(statueBody);
+
+        const statueHead = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 10), bronzeGoldMat);
+        statueHead.position.set(0, 22.8, 0);
+        minerva.add(statueHead);
+
+        const spear = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 15, 6), bronzeGoldMat);
+        spear.position.set(1.9, 19.8, 0.4);
+        minerva.add(spear);
+
+        const shield = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.35, 14), bronzeGoldMat);
+        shield.rotation.x = Math.PI * 0.5;
+        shield.position.set(-1.9, 16.5, 0.8);
+        minerva.add(shield);
+
+        worldGroup.add(minerva);
+      }
+    }
+
+    // Guadalajara Avenue Sodium Streetlamps (InstancedMesh)
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.6 });
+    const lampGlowMat = new THREE.MeshStandardMaterial({
+      color: isNight ? 0xfbbf24 : 0xfef3c7,
+      emissive: isNight ? 0xf59e0b : 0xfde68a,
+      emissiveIntensity: isNight ? 2.6 : 0.85,
+    });
+
+    const validPoles: Array<{ x: number; y: number; z: number; ry: number; side: number }> = [];
+    for (let i = 0; i < 68; i++) {
+      const smp = samples[(i * 5) % n];
+      const side = i % 2 === 0 ? -1 : 1;
+      const dist = halfW + 2.8;
+      const px = smp.pos.x + smp.right.x * side * dist;
+      const pz = smp.pos.z + smp.right.z * side * dist;
+      if (!isClearOfTrack(px, pz, halfW + 1.6)) continue;
+      validPoles.push({
+        x: px,
+        y: smp.pos.y,
+        z: pz,
+        ry: Math.atan2(smp.tangent.x, smp.tangent.z),
+        side,
+      });
+    }
+
+    if (validPoles.length > 0) {
+      const poleInst = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.14, 0.2, 9.5, 6),
+        poleMat,
+        validPoles.length,
+      );
+      const bulbInst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1.3, 0.32, 0.48),
+        lampGlowMat,
+        validPoles.length,
+      );
+
+      validPoles.forEach((p, idx) => {
+        dummy.position.set(p.x, p.y + 4.75, p.z);
+        dummy.rotation.set(0, p.ry, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        poleInst.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(p.x, p.y + 9.4, p.z);
+        dummy.updateMatrix();
+        bulbInst.setMatrixAt(idx, dummy.matrix);
+      });
+
+      poleInst.computeBoundingSphere();
+      bulbInst.computeBoundingSphere();
+      worldGroup.add(poleInst, bulbInst);
+    }
   }
 
-  // 6. Extended Guadalajara Metropolitan Urban Terrain (Periférico Sur / Puente Grande OR López Mateos Night)
-  const isNight = isVolcanic;
-  const groundPlane = new THREE.Mesh(
-    new THREE.CircleGeometry(950, 48),
-    new THREE.MeshStandardMaterial({
-      color: isNight ? 0x0b0f18 : 0x3b3a36,
-      roughness: isNight ? 0.42 : 0.92,
-      metalness: isNight ? 0.28 : 0.05,
-    }),
-  );
-  groundPlane.rotation.x = -Math.PI * 0.5;
-  groundPlane.position.y = -10.5;
-  worldGroup.add(groundPlane);
+  // =========================================================================
+  // SHARED ICONIC GUADALAJARA, JALISCO SKYLINE & STREET ARCHITECTURE (ALL 3 CIRCUITS!)
+  // =========================================================================
 
-  // Gritty Guadalajara concrete city blocks / industrial warehouses (InstancedMesh)
-  const blockGeo = new THREE.BoxGeometry(1, 1, 1);
-  const blockMat = new THREE.MeshStandardMaterial({
-    color: isNight ? 0x1e293b : 0x78716c,
-    roughness: isNight ? 0.55 : 0.88,
-    metalness: isNight ? 0.35 : 0.08,
-  });
+  // A. LOS ARCOS DE GUADALAJARA (Monumental Sandstone Triumphal Arches spanning OVER the boulevard!)
+  {
+    const arcosFrac = isNight ? 0.78 : isGuadalajara ? 0.62 : 0.44;
+    const smp = samples[Math.floor(arcosFrac * n) % n];
+    const arcos = new THREE.Group();
+    arcos.position.set(smp.pos.x, smp.pos.y, smp.pos.z);
+    arcos.rotation.y = Math.atan2(smp.tangent.x, smp.tangent.z);
 
-  const validBuildings: Array<{
-    x: number;
-    y: number;
-    z: number;
-    sx: number;
-    sy: number;
-    sz: number;
-    ry: number;
-    colorHex: number;
-  }> = [];
-  const palette = isNight
-    ? [0x111827, 0x1e293b, 0x0f172a, 0x1f2937, 0x27272a]
-    : [0x78716c, 0x57534e, 0x64748b, 0x92400e, 0x475569];
-
-  for (let i = 0; i < 165; i++) {
-    const smp = samples[(i * 2) % n];
-    const side = i % 2 === 0 ? 1 : -1;
-    const dist = halfW + 22 + ((i * 29) % 58);
-    const px = smp.pos.x + smp.right.x * side * dist;
-    const pz = smp.pos.z + smp.right.z * side * dist;
-    const scaleW = isNight ? 9 + ((i * 11) % 13) : 11 + ((i * 13) % 16);
-    const scaleH = isNight ? 18 + ((i * 19) % 44) : 10 + ((i * 17) % 18);
-    if (!isClearOfTrack(px, pz, halfW + scaleW * 0.75 + 6)) continue;
-    validBuildings.push({
-      x: px,
-      y: -10.5 + scaleH * 0.5,
-      z: pz,
-      sx: scaleW,
-      sy: scaleH,
-      sz: scaleW * 0.85,
-      ry: Math.atan2(smp.tangent.x, smp.tangent.z),
-      colorHex: palette[i % palette.length],
+    const canteraMat = new THREE.MeshStandardMaterial({
+      color: 0xd9c2a3,
+      roughness: 0.78,
+      metalness: 0.05,
     });
-  }
-
-  if (validBuildings.length > 0) {
-    const bInst = new THREE.InstancedMesh(blockGeo, blockMat, validBuildings.length);
-    validBuildings.forEach((b, idx) => {
-      dummy.position.set(b.x, b.y, b.z);
-      dummy.rotation.set(0, b.ry, 0);
-      dummy.scale.set(b.sx, b.sy, b.sz);
-      dummy.updateMatrix();
-      bInst.setMatrixAt(idx, dummy.matrix);
-      tint.setHex(b.colorHex);
-      bInst.setColorAt(idx, tint);
+    const crestGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: isNight ? 1.4 : 0.35,
+      metalness: 0.65,
     });
-    bInst.computeBoundingSphere();
-    worldGroup.add(bInst);
-  }
-
-  if (!isNight) {
-    // PERIFÉRICO SUR · PENAL DE PUENTE GRANDE: Watchtowers with red sirens & concrete prison walls!
-    const towerConcrete = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.9 });
-    const towerCabMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.75 });
-    const beaconRed = new THREE.MeshStandardMaterial({
-      color: 0xef4444,
-      emissive: 0xef4444,
-      emissiveIntensity: 2.8,
-    });
-    const searchlightMat = new THREE.MeshStandardMaterial({
+    const upLightMat = new THREE.MeshStandardMaterial({
       color: 0xfef08a,
       emissive: 0xf59e0b,
-      emissiveIntensity: 2.2,
+      emissiveIntensity: isNight ? 2.8 : 0.6,
     });
 
-    for (let i = 0; i < 6; i++) {
-      const smp = samples[(i * 58 + 18) % n];
-      const side = i % 2 === 0 ? -1 : 1;
-      const dist = halfW + 17;
-      const tx = smp.pos.x + smp.right.x * side * dist;
-      const tz = smp.pos.z + smp.right.z * side * dist;
-      if (!isClearOfTrack(tx, tz, halfW + 9)) continue;
+    // Twin massive cantera pillars flanking the boulevard
+    for (const side of [-1, 1]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(4.4, 15.5, 4.8), canteraMat);
+      pier.position.set(side * (halfW + 3.2), 7.75, 0);
+      arcos.add(pier);
 
-      const tower = new THREE.Group();
-      tower.position.set(tx, smp.pos.y - 3, tz);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.4, 5.4), canteraMat);
+      cap.position.set(side * (halfW + 3.2), 15.8, 0);
+      arcos.add(cap);
 
-      const shaft = new THREE.Mesh(new THREE.BoxGeometry(3.8, 22, 3.8), towerConcrete);
-      shaft.position.y = 11;
-      tower.add(shaft);
-
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(6.2, 4.2, 6.2), towerCabMat);
-      cab.position.y = 23.5;
-      tower.add(cab);
-
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.8, 2.2, 4), towerConcrete);
-      roof.position.y = 26.7;
-      roof.rotation.y = Math.PI * 0.25;
-      tower.add(roof);
-
-      const siren = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 10), beaconRed);
-      siren.position.y = 28.0;
-      tower.add(siren);
-
-      const spotlight = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 1.4), searchlightMat);
-      spotlight.position.set(-side * 3.2, 23.2, 0);
-      tower.add(spotlight);
-
-      worldGroup.add(tower);
+      const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.6, 0.9), upLightMat);
+      lantern.position.set(side * (halfW + 0.8), 11.2, 0);
+      arcos.add(lantern);
     }
-  } else {
-    // AV. LÓPEZ MATEOS & LA MINERVA · NOCHE CRUDA:
-    // 1. Iconic Puente Matute Remus — Giant illuminated cable-stayed arches spanning the avenue!
-    const archMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 0.45,
-      roughness: 0.3,
-      metalness: 0.55,
-    });
-    const cableMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.72,
+
+    // Monumental neoclassical entablature & top balustrade spanning above traffic
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(track.roadWidth + 11.4, 3.8, 4.2), canteraMat);
+    lintel.position.set(0, 14.5, 0);
+    arcos.add(lintel);
+
+    const pediment = new THREE.Mesh(new THREE.BoxGeometry(track.roadWidth + 12.2, 1.2, 4.8), canteraMat);
+    pediment.position.set(0, 16.8, 0);
+    arcos.add(pediment);
+
+    // Golden Guadalajara Crest Emblem mounted center-front & center-back
+    const crest = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 4.5, 12), crestGoldMat);
+    crest.rotation.x = Math.PI * 0.5;
+    crest.position.set(0, 14.6, 0);
+    arcos.add(crest);
+
+    worldGroup.add(arcos);
+  }
+
+  // B. CATEDRAL DE GUADALAJARA (Iconic Twin Golden-Yellow Neo-Gothic Spires on the Centro Skyline!)
+  {
+    const catedral = new THREE.Group();
+    // Placed clearly on the distant skyline visible down the opening straight
+    const catX = isNight ? -125 : 145;
+    const catZ = isNight ? -340 : -375;
+    catedral.position.set(catX, -2, catZ);
+
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd6c7b2, roughness: 0.8 });
+    const spireGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xd97706,
+      emissiveIntensity: isNight ? 1.05 : 0.25,
+      roughness: 0.35,
+      metalness: 0.25,
     });
 
-    for (const frac of [0.16, 0.52]) {
+    const nave = new THREE.Mesh(new THREE.BoxGeometry(44, 24, 52), stoneMat);
+    nave.position.y = 12;
+    catedral.add(nave);
+
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(13, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), stoneMat);
+    dome.position.set(0, 24, -6);
+    catedral.add(dome);
+
+    // The two unmistakable yellow pyramidal spires of Guadalajara Cathedral!
+    for (const sx of [-13.5, 13.5]) {
+      const baseTower = new THREE.Mesh(new THREE.BoxGeometry(9.5, 32, 9.5), stoneMat);
+      baseTower.position.set(sx, 26, 20);
+      catedral.add(baseTower);
+
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(6.8, 36, 4), spireGoldMat);
+      spire.position.set(sx, 60, 20);
+      spire.rotation.y = Math.PI * 0.25;
+      catedral.add(spire);
+    }
+    worldGroup.add(catedral);
+  }
+
+  // C. MODERN GUADALAJARA SKYSCRAPERS (Torre Hotel Riu Plaza Guadalajara & Zona Financiera Towers!)
+  {
+    const skyMat = new THREE.MeshPhysicalMaterial({
+      color: isNight ? 0xdbeafe : 0xbae6fd,
+      map: textures.skyscraperMap,
+      emissiveMap: textures.skyscraperMap,
+      emissive: isNight ? 0x93c5fd : 0x1e3a8a,
+      emissiveIntensity: isNight ? 0.95 : 0.22,
+      roughness: 0.22,
+      metalness: 0.62,
+      clearcoat: 0.85,
+    });
+    const beaconMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xef4444,
+      emissiveIntensity: 3.2,
+    });
+
+    const towers: Array<[number, number, number, number, number]> = [
+      [-155, -245, 22, 108, 22], // Torre Hotel Riu Plaza Guadalajara (tallest silhouette)
+      [-115, -275, 18, 82, 18],
+      [215, -285, 20, 92, 20],
+      [275, -245, 17, 74, 17],
+      [340, 65, 21, 86, 21],
+      [-235, 140, 19, 78, 19],
+    ];
+    for (const [tx, tz, tw, th, td] of towers) {
+      if (!isClearOfTrack(tx, tz, halfW + tw + 16)) continue;
+      const tGroup = new THREE.Group();
+      tGroup.position.set(tx, -6, tz);
+
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(tw, th, td), skyMat);
+      shaft.position.y = th * 0.5;
+      tGroup.add(shaft);
+
+      const spire = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.45, 1.1, 16, 6),
+        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.7 }),
+      );
+      spire.position.y = th + 8;
+      tGroup.add(spire);
+
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 8), beaconMat);
+      beacon.position.y = th + 16.5;
+      tGroup.add(beacon);
+
+      worldGroup.add(tGroup);
+    }
+  }
+
+  // D. MID-TRACK OVERHEAD MEXICAN VIALIDAD HIGHWAY GANTRY (SCT Emerald Green Sign with JAL GDL Shield!)
+  for (const signFrac of [0.36, 0.72]) {
+    const sSmp = samples[Math.floor(signFrac * n) % n];
+    const signGantry = new THREE.Group();
+    signGantry.position.set(sSmp.pos.x, sSmp.pos.y, sSmp.pos.z);
+    signGantry.rotation.y = Math.atan2(sSmp.tangent.x, sSmp.tangent.z);
+
+    const gSteel = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.7 });
+    for (const side of [-1, 1]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 10.6, 8), gSteel);
+      col.position.set(side * (halfW + 1.5), 5.3, 0);
+      signGantry.add(col);
+    }
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(track.roadWidth + 3.4, 0.6, 0.6), gSteel);
+    truss.position.set(0, 10.1, 0);
+    signGantry.add(truss);
+
+    const board = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(track.roadWidth - 1.5, 19), 3.4, 0.45),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: textures.vialidadSignMap,
+        emissiveMap: textures.vialidadSignMap,
+        emissive: 0xffffff,
+        emissiveIntensity: isNight ? 0.48 : 0.12,
+        roughness: 0.45,
+      }),
+    );
+    board.position.set(0, 9.5, 0);
+    signGantry.add(board);
+    worldGroup.add(signGantry);
+  }
+
+  // E. AUTHENTIC GUADALAJARA ESPECTACULARES (Urban Street Billboards on Steel Monopoles!)
+  {
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.72 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.5 });
+    const bbFracs = [0.09, 0.24, 0.42, 0.58, 0.76, 0.91];
+    bbFracs.forEach((frac, idx) => {
       const smp = samples[Math.floor(frac * n) % n];
-      const bridge = new THREE.Group();
-      bridge.position.set(smp.pos.x, smp.pos.y, smp.pos.z);
-      bridge.rotation.y = Math.atan2(smp.tangent.x, smp.tangent.z);
+      const side = idx % 2 === 0 ? 1 : -1;
+      const dist = halfW + 8.5;
+      const bx = smp.pos.x + smp.right.x * side * dist;
+      const bz = smp.pos.z + smp.right.z * side * dist;
+      if (!isClearOfTrack(bx, bz, halfW + 5.2)) return;
 
-      for (const tilt of [-0.26, 0.26]) {
-        const arch = new THREE.Mesh(
-          new THREE.TorusGeometry(halfW + 4.5, 0.85, 10, 28, Math.PI),
-          archMat,
-        );
-        arch.rotation.x = tilt;
-        arch.position.y = 0.5;
-        bridge.add(arch);
-      }
+      const bb = new THREE.Group();
+      bb.position.set(bx, smp.pos.y, bz);
+      // Angle slightly toward oncoming racers so it's super readable at 220+ km/h!
+      bb.rotation.y = Math.atan2(smp.tangent.x, smp.tangent.z) + side * 0.35;
 
-      // Vertical glowing steel suspension cables
-      for (let c = -3; c <= 3; c++) {
-        const cx = c * 3.4;
-        const h = Math.max(4, Math.sqrt(Math.max(1, (halfW + 4.5) ** 2 - cx * cx)));
-        const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, h, 6), cableMat);
-        cable.position.set(cx, h * 0.5, 0);
-        bridge.add(cable);
-      }
-      worldGroup.add(bridge);
-    }
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.65, 11.5, 8), poleMat);
+      pole.position.y = 5.75;
+      bb.add(pole);
 
-    // 2. Glorieta de La Minerva Illuminated Monument Landmark
-    const minervaSmp = samples[Math.floor(0.32 * n) % n];
-    const minerva = new THREE.Group();
-    const mx = minervaSmp.pos.x + minervaSmp.right.x * (halfW + 26);
-    const mz = minervaSmp.pos.z + minervaSmp.right.z * (halfW + 26);
-    if (isClearOfTrack(mx, mz, halfW + 14)) {
-      minerva.position.set(mx, minervaSmp.pos.y - 2, mz);
-      const fountainBase = new THREE.Mesh(
-        new THREE.CylinderGeometry(13, 14, 2.2, 24),
-        new THREE.MeshStandardMaterial({
-          color: 0x0ea5e9,
-          emissive: 0x0284c7,
-          emissiveIntensity: 1.25,
-          roughness: 0.15,
-        }),
-      );
-      minerva.add(fountainBase);
+      const backing = new THREE.Mesh(new THREE.BoxGeometry(10.8, 5.6, 0.5), frameMat);
+      backing.position.y = 12.6;
+      bb.add(backing);
 
-      const archStone = new THREE.Mesh(
-        new THREE.BoxGeometry(14, 14, 2.4),
-        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.72 }),
-      );
-      archStone.position.y = 8;
-      minerva.add(archStone);
+      const tex = textures.billboardMaps[idx % textures.billboardMaps.length];
+      const faceMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: tex,
+        emissiveMap: tex,
+        emissive: 0xffffff,
+        emissiveIntensity: isNight ? 0.78 : 0.24,
+        roughness: 0.38,
+      });
+      const faceFront = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 5.2), faceMat);
+      faceFront.position.set(0, 12.6, 0.28);
+      bb.add(faceFront);
 
-      const statueGlow = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.1, 1.5, 9, 10),
-        new THREE.MeshStandardMaterial({
-          color: 0xfde047,
-          emissive: 0xf59e0b,
-          emissiveIntensity: 1.4,
-          metalness: 0.65,
-        }),
-      );
-      statueGlow.position.set(0, 18.5, 0);
-      minerva.add(statueGlow);
+      const faceBack = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 5.2), faceMat);
+      faceBack.rotation.y = Math.PI;
+      faceBack.position.set(0, 12.6, -0.28);
+      bb.add(faceBack);
 
-      worldGroup.add(minerva);
-    }
-  }
-
-  // Guadalajara Avenue Sodium Streetlamps + Red/Blue Police Patrol Beacons on Night track
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.5 });
-  const lampGlowMat = new THREE.MeshStandardMaterial({
-    color: isNight ? 0xfbbf24 : 0xfef3c7,
-    emissive: isNight ? 0xf59e0b : 0xfde68a,
-    emissiveIntensity: isNight ? 2.4 : 0.7,
-  });
-
-  const validPoles: Array<{ x: number; y: number; z: number; ry: number; side: number }> = [];
-  for (let i = 0; i < 64; i++) {
-    const smp = samples[(i * 5) % n];
-    const side = i % 2 === 0 ? -1 : 1;
-    const dist = halfW + 3.2;
-    const px = smp.pos.x + smp.right.x * side * dist;
-    const pz = smp.pos.z + smp.right.z * side * dist;
-    if (!isClearOfTrack(px, pz, halfW + 1.8)) continue;
-    validPoles.push({
-      x: px,
-      y: smp.pos.y,
-      z: pz,
-      ry: Math.atan2(smp.tangent.x, smp.tangent.z),
-      side,
+      worldGroup.add(bb);
     });
   }
 
-  if (validPoles.length > 0) {
-    const poleInst = new THREE.InstancedMesh(
-      new THREE.CylinderGeometry(0.14, 0.20, 9.5, 6),
-      poleMat,
-      validPoles.length,
-    );
-    const bulbInst = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1.1, 0.32, 0.45),
-      lampGlowMat,
-      validPoles.length,
-    );
+  const skyColor = isNight ? 0x070c1a : isGuadalajara ? 0xc97b4b : 0xb89470;
+  const fogColor = isNight ? 0x10182b : isGuadalajara ? 0xc07e54 : 0xae8d6c;
 
-    validPoles.forEach((p, idx) => {
-      dummy.position.set(p.x, p.y + 4.75, p.z);
-      dummy.rotation.set(0, p.ry, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      poleInst.setMatrixAt(idx, dummy.matrix);
-
-      dummy.position.set(p.x, p.y + 9.4, p.z);
-      dummy.updateMatrix();
-      bulbInst.setMatrixAt(idx, dummy.matrix);
-    });
-
-    poleInst.computeBoundingSphere();
-    bulbInst.computeBoundingSphere();
-    worldGroup.add(poleInst, bulbInst);
-  }
-
-  const skyColor = isNight ? 0x080c18 : 0xc29e78;
-  const fogColor = isNight ? 0x10182b : 0xb08f6b;
-
-  return { worldGroup, itemBoxMeshes, skyColor, fogColor };
+  return { worldGroup, itemBoxMeshes, movingTrain, sirenPairs, skyColor, fogColor };
 }

@@ -59,6 +59,7 @@ const INITIAL_HUD: HudSnapshot = {
   wrecking: false,
   pilotId: DEFAULT_PILOT_ID,
   pilotName: 'El Prisionero',
+  sectorName: 'CALZADA OLÍMPICA · ESTADIO TECNOLÓGICO',
   pilotAnimState: 'idle_drive',
   kartsMinimap: [],
 };

@@ -202,8 +202,19 @@ export function GameHud({
             </div>
           </div>
 
-          {/* Inline perimeter camera & event ticker — never blocks road center */}
+          {/* Inline Guadalajara Live Sector GPS Badge + perimeter camera & event ticker */}
           <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              className="px-2 py-0.5 rounded text-[9px] sm:text-[10px] font-mono-code font-bold tracking-wider text-emerald-200 border border-emerald-500/45 flex items-center gap-1.5"
+              style={{ backgroundColor: 'rgba(6, 78, 59, 0.78)' }}
+              data-testid="hud-gdl-sector"
+            >
+              <span className="px-1 py-px rounded bg-white text-slate-950 text-[8px] font-extrabold">
+                GDL
+              </span>
+              <span className="truncate max-w-[230px] sm:max-w-[340px]">{hud.sectorName}</span>
+            </div>
+
             {cameraTelemetry.spectatingRivalName && (
               <div
                 className="px-2.5 py-1 rounded text-[10px] sm:text-xs font-display font-bold tracking-wide text-cyan-200 border border-cyan-400/45 flex items-center gap-1.5"

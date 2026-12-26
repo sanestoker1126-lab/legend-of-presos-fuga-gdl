@@ -211,7 +211,7 @@ export interface KartState {
 
 export interface TrafficVehicleState {
   id: string;
-  kind: 'taxi' | 'sedan' | 'van' | 'bus';
+  kind: 'taxi' | 'sedan' | 'van' | 'bus' | 'patrol';
   color: number;
   s: number;
   prevS: number;
@@ -330,6 +330,7 @@ export interface HudSnapshot {
   wrecking: boolean;
   pilotId: string;
   pilotName: string;
+  sectorName: string;
   pilotAnimState: PilotAnimState;
   kartsMinimap: Array<{ x: number; y: number; isPlayer: boolean; color: string }>;
 }

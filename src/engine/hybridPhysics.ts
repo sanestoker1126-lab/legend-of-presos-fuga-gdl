@@ -263,18 +263,18 @@ export function createSimulation(
     respawnTimer: 0,
   }));
 
-  // Burnout 3 Live Guadalajara Boulevard Traffic (taxis tapatíos, camiones urbanos Ruta 622, vans y sedanes)
+  // Burnout 3 Live Guadalajara Boulevard Traffic (patrullas GDL, taxis tapatíos, camiones Ruta 380/622, vans y sedanes)
   const traffic: TrafficVehicleState[] = [];
-  const trafficPalette: Array<{ kind: 'taxi' | 'sedan' | 'van' | 'bus'; color: number }> = [
-    { kind: 'taxi', color: 0xfacc15 }, // Taxi tapatío amarillo/blanco
+  const trafficPalette: Array<{ kind: 'taxi' | 'sedan' | 'van' | 'bus' | 'patrol'; color: number }> = [
+    { kind: 'patrol', color: 0x0f172a }, // Patrulla Policía de Guadalajara
     { kind: 'bus', color: 0x16a34a }, // Camión Urbano Guadalajara (Mi Transporte)
-    { kind: 'sedan', color: 0x475569 },
+    { kind: 'taxi', color: 0xfacc15 }, // Taxi tapatío amarillo/blanco
     { kind: 'van', color: 0xe2e8f0 },
-    { kind: 'taxi', color: 0xfacc15 },
+    { kind: 'patrol', color: 0x0f172a }, // Patrulla Estatal Jalisco
     { kind: 'sedan', color: 0x991b1b },
     { kind: 'bus', color: 0x0284c7 }, // Camión Ruta 380 / Periférico
-    { kind: 'sedan', color: 0x1e293b },
     { kind: 'taxi', color: 0xfacc15 },
+    { kind: 'sedan', color: 0x475569 },
     { kind: 'van', color: 0xf59e0b },
   ];
   const halfLaneOuter = Math.min(7.2, track.roadWidth * 0.5 - 3.6);
@@ -1686,6 +1686,31 @@ export function stepSimulation(
   updateRankings(state);
 }
 
+function getGuadalajaraSectorName(trackId: TrackId, frac: number): string {
+  const f = ((frac % 1) + 1) % 1;
+  if (trackId === 'calzada-olimpica') {
+    if (f < 0.14) return 'CALZADA OLÍMPICA · ESTADIO TECNOLÓGICO';
+    if (f < 0.28) return 'VIADUCTO MI TREN LÍNEA 3 · CUCEI';
+    if (f < 0.48) return 'BLVD. MARCELINO GARCÍA BARRAGÁN';
+    if (f < 0.68) return 'LOS ARCOS DE GDL · VELÓDROMO';
+    if (f < 0.85) return 'GLORIETA OLÍMPICA · CODE JALISCO';
+    return 'RECTA PRINCIPAL · CALZADA OLÍMPICA';
+  }
+  if (trackId === 'coastal-solar') {
+    if (f < 0.16) return 'PERIFÉRICO SUR · SALIDA PENAL';
+    if (f < 0.34) return 'TORRES PENAL DE PUENTE GRANDE';
+    if (f < 0.52) return 'LOS ARCOS · CARRETERA A TONALÁ';
+    if (f < 0.72) return 'PASO A DESNIVEL · ZONA INDUSTRIAL';
+    if (f < 0.88) return 'CURVA CERRO DEL CUATRO';
+    return 'RECTA DE FUGA · PERIFÉRICO SUR';
+  }
+  if (f < 0.18) return 'AV. LÓPEZ MATEOS · PUENTE MATUTE REMUS';
+  if (f < 0.38) return 'GLORIETA DE LA MINERVA · GDL';
+  if (f < 0.58) return 'ZONA FINANCIERA · TORRE HOTEL RIU';
+  if (f < 0.82) return 'LOS ARCOS DE GUADALAJARA · AV. VALLARTA';
+  return 'AV. LÓPEZ MATEOS · NOCHE CRUDA';
+}
+
 export function extractHudSnapshot(state: SimulationState): HudSnapshot {
   const player = state.karts[0];
   const driftProgress = player.isDrifting
@@ -1697,6 +1722,8 @@ export function extractHudSnapshot(state: SimulationState): HudSnapshot {
   const roulettePreviewItem: ItemType = itemRouletteActive
     ? rouletteCycle[Math.floor(state.raceTime * 16) % rouletteCycle.length]
     : player.heldItem;
+
+  const trackFrac = player.s / Math.max(1, state.track.totalLength);
 
   return {
     speedKmh: Math.round(player.speed * 3.6),
@@ -1733,6 +1760,7 @@ export function extractHudSnapshot(state: SimulationState): HudSnapshot {
     wrecking: player.wreckTimer > 0,
     pilotId: player.pilotId,
     pilotName: player.name,
+    sectorName: getGuadalajaraSectorName(state.track.id, trackFrac),
     pilotAnimState: player.pilotAnimState,
     kartsMinimap: state.karts.map((k) => {
       const m = worldToMinimap(state.track, k.worldPos);
